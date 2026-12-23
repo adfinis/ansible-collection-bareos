@@ -1,0 +1,64 @@
+---
+
+- name: Gather facts from storagedaemons
+  hosts: storagedaemons
+  become: true
+  gather_facts: true
+  tags: always
+
+- name: Create storage resources on Director for every S3 device in bareos_sd_s3_backends
+  hosts: storagedaemons
+  run_once: true
+  become: true
+  vars:
+    _storage_list: []
+
+    # avoid overwriting director settings with ansible_facts from other hosts when bareos_dir role is called
+    bareos_dir_overwrite_dir_conf: false
+
+  pre_tasks:
+    - name: Build flat list of (storagedaemon, s3_backend) pairs
+      ansible.builtin.set_fact:
+        _sd_s3_backend_pairs: >-
+          {{ _sd_s3_backend_pairs | default([]) +
+            ( [item] | product(hostvars[item]['bareos_sd_s3_backends'] | default([], true)) | list )
+          }}
+      loop: "{{ groups['storagedaemons'] }}"
+
+    - name: Stop play if no bareos_sd_s3_backends are undefined
+      ansible.builtin.meta: end_host
+      when:
+        - _sd_s3_backend_pairs | length == 0
+
+    # builds the bareos_dir_storages list the same way as the device resources are defined
+    # by the adfinis.bareos.bareos_sd role in tasks/s3.yml
+    - name: Create storage list based on bareos_sd_s3_backends
+      ansible.builtin.set_fact:
+        _storage_list: >-
+          {{ _storage_list + [{
+            'name': hostvars[item.0].s3_storage_defaults.prefix | default('Storage_') ~ item.0 ~ '_' ~ item.1.name,
+            'address': hostvars[item.0].s3_storage_defaults.address | default(item.0),
+            'password': hostvars[item.0].s3_storage_defaults.password | default(bareos_sd_directors[0].password),
+            'device': item.1.device_name | default('Device_S3_' ~ item.1.name),
+            'media_type': 'dplcompat-' ~ item.1.name,
+            'tls_enable': hostvars[item.0].s3_storage_defaults.tls_enable | default(true),
+            'tls_verify_peer': hostvars[item.0].s3_storage_defaults.tls_verify_peer | default(true),
+            'maximum_concurrent_jobs': hostvars[item.0].s3_storage_defaults.maximum_concurrent_jobs | default(item.1.maximum_concurrent_jobs) | default(omit),
+            'heartbeat_interval': hostvars[item.0].s3_storage_defaults.heartbeat_interval | default(omit)
+            }]
+          }}
+      loop: "{{ _sd_s3_backend_pairs }}"
+      loop_control:
+        label: "{{ item.1.name }}"
+      when:
+        - item.0 in ansible_play_hosts  # allows limiting to SDs in-scope of --limit/-l
+        - item.1 is defined
+        - item.1 | length > 0 
+
+  tasks:
+    - name: Delegate bareos_dir role to Director
+      ansible.builtin.import_role:
+        name: adfinis.bareos.bareos_dir
+      delegate_to: "{{ groups['directors'][0] }}"  # workaround to call the director
+      vars:
+        bareos_dir_storages: "{{ _storage_list }}"
