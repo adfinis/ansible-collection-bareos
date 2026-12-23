@@ -149,3 +149,31 @@ Supported tags:
   - `cleanup_clients` just uninstalls the bareos FD client without touching the director
   - `cleanup_director` just disables all client resources within the ansible_play_hosts scope
   - `cleanup_repo` just removes all bareos repository files on the client
+
+### adfinis.bareos.manage_s3_storages_playbook
+Playbook to create matching storage resources on the director for each S3 device defined in `bareos_sd_s3_backends`.
+
+Requires the host groups `storagedaemons` and `directors` to exist in the inventory.
+The playbook loops over the `storagedaemons` host group and each defined item in the list `bareos_sd_s3_backends`
+
+The playbook takes these additional variables that can be used to adjust the settings for the storage resources:
+```yaml
+s3_storage_defaults:
+  prefix:
+  address:
+  password:
+  tls_enable:
+  tls_verify_peer:
+  maximum_concurrent_jobs:
+  heartbeat_interval:
+```
+
+| Variable | Default | Description |
+|-|-|-|
+| prefix | "Storage_" | Prefix that is used for the storage resource. Will be appended by `inventory_hostname` of related Storage Daemon and item name in `bareos_sd_s3_backends`. Example: "Storage_vm-storage-02.example.com_Exoscale_S3_Example_Bucket" |
+| address | `inventory_hostname` of related Storage Daemon | Address of the Storage Daemon. Only needs to be changed if SD is not reachable over the address in the inventory |
+| password | `bareos_sd_directors[0].password` | Will take the password that is defined for that Storage Daemon already |
+| tls_enable | `true` | |
+| tls_verify_peer | `true` | |
+| maximum_concurrent_jobs | Will take the `maximum_concurrent_jobs` that are defined for this item in `bareos_sd_s3_backends` and fallback to `omit` | |
+| heartbeat_interval | `omit` | |
