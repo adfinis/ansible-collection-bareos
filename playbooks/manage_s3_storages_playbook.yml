@@ -38,7 +38,7 @@
           {{ _storage_list + [{
             'name': hostvars[item.0].s3_storage_defaults.prefix | default('Storage_') ~ item.0 ~ '_' ~ item.1.name,
             'address': hostvars[item.0].s3_storage_defaults.address | default(item.0),
-            'password': hostvars[item.0].s3_storage_defaults.password | default(bareos_sd_directors[0].password),
+            'password': hostvars[item.0].s3_storage_defaults.password | default(hostvars[item.0].bareos_sd_directors[0].password),
             'device': item.1.device_name | default('Device_S3_' ~ item.1.name),
             'media_type': 'dplcompat-' ~ item.1.name,
             'tls_enable': hostvars[item.0].s3_storage_defaults.tls_enable | default(true),
